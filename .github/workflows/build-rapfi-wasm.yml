@@ -31,7 +31,8 @@ jobs:
       # 新版 Emscripten 的標準函式庫不再自動帶入 <vector>，
       # 官方原始碼少寫了這行，這裡在編譯前補上
       - name: Patch missing include
-        run: sed -i '1i #include <vector>' Rapfi/search/searchoutput.h
+        run: |
+          sed -i '1i #include <vector>' Rapfi/search/searchoutput.h
 
       - name: Build ${{ matrix.name }}
         run: |
