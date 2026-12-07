@@ -1,0 +1,76 @@
+name: Build Rapfi WASM
+
+# 手動執行：到 Actions 分頁 → Build Rapfi WASM → Run workflow
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 新瀏覽器用：單執行緒 + SIMD
+          - name: single-simd128
+            flags: -DUSE_WASM_SIMD=ON -DUSE_WASM_SIMD_RELAXED=OFF -DNO_MULTI_THREADING=ON
+          # 舊瀏覽器備援：單執行緒、不含 SIMD
+          - name: single
+            flags: -DUSE_WASM_SIMD=OFF -DUSE_WASM_SIMD_RELAXED=OFF -DNO_MULTI_THREADING=ON
+
+    steps:
+      - name: Checkout (不含子模組)
+        uses: actions/checkout@v4
+
+      # 只抓權重檔所在的 Networks，不抓很大的 Trainer
+      - name: Fetch Networks submodule only
+        run: git submodule update --init --depth 1 Networks
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Build ${{ matrix.name }}
+        run: |
+          mkdir -p Rapfi/build/wasm-${{ matrix.name }}
+          cd Rapfi/build/wasm-${{ matrix.name }}
+          emcmake cmake ../.. -DCMAKE_BUILD_TYPE=Release -DNO_COMMAND_MODULES=ON ${{ matrix.flags }}
+          emmake cmake --build . -j 4
+
+      # 授權要求：附上授權文字，並記下確切的原始碼版本
+      - name: Add license and source info
+        run: |
+          cp Copying.txt AUTHORS Rapfi/build/wasm-${{ matrix.name }}/ || true
+          {
+            echo "Rapfi (GPL-3.0)"
+            echo "Source: https://github.com/${{ github.repository }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "Networks commit: $(git -C Networks rev-parse HEAD)"
+          } > Rapfi/build/wasm-${{ matrix.name }}/SOURCE.txt
+
+      - name: Show build output
+        run: find Rapfi/build/wasm-${{ matrix.name }} -not -path '*/CMakeFiles/*' -type f | sort
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapfi-wasm-${{ matrix.name }}
+          path: |
+            Rapfi/build/wasm-${{ matrix.name }}
+            !Rapfi/build/wasm-${{ matrix.name }}/CMakeFiles/**
+            !Rapfi/build/wasm-${{ matrix.name }}/CMakeCache.txt
+          if-no-files-found: error
+
+  # 權重檔與設定檔另外打包，避免漏掉
+  networks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git submodule update --init --depth 1 Networks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rapfi-networks
+          path: |
+            Networks
+            !Networks/.git
