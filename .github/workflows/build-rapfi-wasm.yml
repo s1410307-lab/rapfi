@@ -14,9 +14,6 @@ jobs:
           # 新瀏覽器用：單執行緒 + SIMD
           - name: single-simd128
             flags: -DUSE_WASM_SIMD=ON -DUSE_WASM_SIMD_RELAXED=OFF -DNO_MULTI_THREADING=ON
-          # 舊瀏覽器備援：單執行緒、不含 SIMD
-          - name: single
-            flags: -DUSE_WASM_SIMD=OFF -DUSE_WASM_SIMD_RELAXED=OFF -DNO_MULTI_THREADING=ON
 
     steps:
       - name: Checkout (不含子模組)
@@ -30,6 +27,11 @@ jobs:
         uses: mymindstorm/setup-emsdk@v14
         with:
           version: latest
+
+      # 新版 Emscripten 的標準函式庫不再自動帶入 <vector>，
+      # 官方原始碼少寫了這行，這裡在編譯前補上
+      - name: Patch missing include
+        run: sed -i '1i #include <vector>' Rapfi/search/searchoutput.h
 
       - name: Build ${{ matrix.name }}
         run: |
